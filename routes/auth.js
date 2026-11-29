@@ -23,13 +23,14 @@ const payload = (user) => ({ id: user._id, email: user.email, role: user.role })
 
 // Student registration (admins are created via `npm run seed`)
 
+
 router.post('/register', asyncHandler(async (req, res) => {
-  const { name, email, password, rollNumber } = req.body;
+  const { name, email, password, rollNumber, passingYear } = req.body;
 
   // 1. Validate required fields
-  if (!name || !email || !password || !rollNumber) {
+  if (!name || !email || !password || !rollNumber || !passingYear) {
     return res.status(400).json({
-      message: 'Name, email, password and roll number are required'
+      message: 'All fields are required'
     });
   }
 
@@ -41,6 +42,18 @@ router.post('/register', asyncHandler(async (req, res) => {
 
   const normalizedEmail = email.toLowerCase().trim();
   const normalizedRollNumber = rollNumber.trim();
+
+  if (!/^\d{11}$/.test(normalizedRollNumber)) {
+    return res.status(400).json({
+      message: 'Roll number must be exactly 11 digits'
+    });
+  }
+
+  if (!/^\d{4}$/.test(String(passingYear))) {
+    return res.status(400).json({
+      message: 'Valid passing year is required'
+    });
+  }
 
   // 2. Check existing email
   const existingUser = await User.findOne({
@@ -64,32 +77,25 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
-  // 4. Generate 6-digit OTP
+  // 4. Generate OTP
   const otp = crypto.randomInt(100000, 1000000).toString();
-
-  // 5. Hash OTP
   const otpHash = await bcrypt.hash(otp, 10);
 
   let user;
 
   try {
-    // 6. Create unverified user
-    // Password is automatically hashed by User pre-save middleware
+    // 5. Create only an unverified User
     user = await User.create({
+      name: name.trim(),
       email: normalizedEmail,
       password,
+      rollNumber: normalizedRollNumber,
+      passingYear: Number(passingYear),
       role: 'student',
       isVerified: false
     });
 
-    // 7. Create student record
-    await Student.create({
-      user: user._id,
-      name: name.trim(),
-      rollNumber: normalizedRollNumber
-    });
-
-    // 8. Save OTP with 5-minute expiry
+    // 6. Save OTP
     await OtpVerification.findOneAndUpdate(
       { email: normalizedEmail },
       {
@@ -101,13 +107,11 @@ router.post('/register', asyncHandler(async (req, res) => {
       { upsert: true, new: true }
     );
 
-    // 9. Send OTP email
+    // 7. Send OTP email
     await sendMail({
       to: normalizedEmail,
       subject: 'Campus Placement Portal - Email Verification',
-
       text: `Hi ${name}, your OTP is ${otp}. It is valid for 5 minutes.`,
-
       html: template(
         `Welcome, ${name}!`,
         `Your email verification OTP is <h2>${otp}</h2>
@@ -118,27 +122,26 @@ router.post('/register', asyncHandler(async (req, res) => {
 
   } catch (error) {
 
-    // Rollback incomplete registration
+    // 8. Rollback incomplete registration
     await OtpVerification.deleteOne({
       email: normalizedEmail
     });
 
     if (user) {
-      await Student.deleteOne({ user: user._id });
       await User.findByIdAndDelete(user._id);
     }
 
     throw error;
   }
 
-  // 10. Return response (NO JWT YET)
+  // 9. Response
   res.status(201).json({
     success: true,
     message: 'Registration successful. OTP sent to your email.',
     email: normalizedEmail
   });
-
 }));
+
 
 
 router.post('/login', asyncHandler(async (req, res) => {
@@ -155,6 +158,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   }
   res.json({ token: sign(user), user: payload(user) });
 }));
+
 
 
 router.post('/verify-otp', asyncHandler(async (req, res) => {
@@ -215,6 +219,7 @@ router.post('/verify-otp', asyncHandler(async (req, res) => {
     });
   }
 
+  // Find registered user
   const user = await User.findOne({
     email: normalizedEmail
   });
@@ -225,20 +230,54 @@ router.post('/verify-otp', asyncHandler(async (req, res) => {
     });
   }
 
+  if (user.isVerified) {
+    return res.status(400).json({
+      message: 'Email is already verified'
+    });
+  }
+
+  // Validate temporary registration details
+  if (!user.name || !user.rollNumber || !user.passingYear) {
+    return res.status(400).json({
+      message: 'Registration details are incomplete. Please register again.'
+    });
+  }
+
+  // Create Student profile only after successful OTP verification
+  const existingStudent = await Student.findOne({
+    rollNumber: user.rollNumber
+  });
+
+  if (existingStudent) {
+    return res.status(409).json({
+      message: 'This roll number is already registered'
+    });
+  }
+
+  await Student.create({
+    user: user._id,
+    name: user.name,
+    rollNumber: user.rollNumber,
+    passingYear: user.passingYear
+  });
+
+  // Mark user as verified
   user.isVerified = true;
   await user.save();
 
+  // Delete OTP after successful verification
   await OtpVerification.deleteOne({
     email: normalizedEmail
   });
 
   res.status(200).json({
     success: true,
-    message: 'Email verified successfully',
+    message: 'Email verified and student profile created successfully',
     token: sign(user),
     user: payload(user)
   });
 }));
+
 
 
 
