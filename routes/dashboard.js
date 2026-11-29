@@ -79,7 +79,10 @@ router.get('/student', authorize('student'), asyncHandler(async (req, res) => {
   const [jobs, apps, interviews] = await Promise.all([
     Job.find({ status: { $in: ['Open', 'Expired'] } }).lean(),
     Application.find({ student: student._id }).lean(),
-    Interview.countDocuments({ student: student._id, date: { $gte: now }, status: 'Scheduled' }),
+    Interview.find({ student: student._id, status: 'Scheduled' })
+      .populate({ path: 'job', select: 'title company', populate: { path: 'company', select: 'name' } })
+      .sort({ date: 1 })
+      .lean(),
   ]);
 
   const appliedIds    = new Set(apps.map((a) => String(a.job)));
@@ -96,7 +99,8 @@ router.get('/student', authorize('student'), asyncHandler(async (req, res) => {
     notAppliedEligible: eligibleJobs.filter((j) => !appliedIds.has(String(j._id))).length,
     applications:      apps.length,
     byStatus,
-    upcomingInterviews: interviews,
+    upcomingInterviews: interviews.filter((i) => new Date(i.date) >= new Date(now.toDateString())).length,
+    scheduledInterviews: interviews,
   });
 }));
 

@@ -23,6 +23,13 @@ const jobSchema = new mongoose.Schema(
     resultDeclared: { type: Boolean, default: false },
     resultDeclaredAt: Date,
     resultDeclaredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    reopenHistory: [
+      {
+        reopenedAt: { type: Date, default: Date.now },
+        reopenedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        reason: String,
+      },
+    ],
   },
   { timestamps: true }
 );

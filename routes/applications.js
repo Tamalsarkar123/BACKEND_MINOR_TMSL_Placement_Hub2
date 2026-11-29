@@ -5,6 +5,8 @@ const Job = require('../models/Job');
 const { protect, authorize } = require('../middleware/auth');
 const asyncHandler = require('../utils/asyncHandler');
 const notify = require('../utils/notify');
+const User = require('../models/User');
+const { sendMail, applicationRejectionTemplate } = require('../utils/mailer');
 const { checkEligibility, missingProfileFields } = require('../utils/eligibility');
 const { expireJobs } = require('../utils/deadlineGuard');
 
@@ -80,17 +82,47 @@ router.get('/', authorize('admin'), asyncHandler(async (req, res) => {
 
 // ── Admin: update status (shortlist / review / reject) ───────────
 router.patch('/:id/status', authorize('admin'), asyncHandler(async (req, res) => {
-  const { status } = req.body;
+  const { status, reason } = req.body;
   if (!['Under Review', 'Shortlisted', 'Rejected'].includes(status)) {
     return res.status(400).json({ message: 'Status must be Under Review, Shortlisted or Rejected' });
   }
-  const app = await Application.findById(req.params.id).populate('student', 'user').populate({ path: 'job', populate: 'company' });
+  const app = await Application.findById(req.params.id).populate('student', 'user name').populate({ path: 'job', populate: 'company' });
   if (!app) return res.status(404).json({ message: 'Application not found' });
   if (FINAL.includes(app.status)) return res.status(400).json({ message: `Application already ${app.status}` });
   if (app.job.resultDeclared) return res.status(400).json({ message: 'Final results declared. No further changes allowed.' });
+
   app.status = status;
+
+  if (status === 'Rejected') {
+    const rejReason = (reason || '').trim() || 'Not shortlisted by Placement Cell';
+    app.rejectionReason = rejReason;
+
+    const title = `Application Rejected — ${app.job.title}`;
+    const msg = `Your application for ${app.job.title} at ${app.job.company.name} has been rejected. Reason: ${rejReason}`;
+    await notify(app.student.user, title, msg, { sendEmail: false });
+
+    const userDoc = await User.findById(app.student.user).select('email');
+    if (userDoc?.email) {
+      const emailRes = await sendMail({
+        to: userDoc.email,
+        subject: `[Placement Cell] Application Update — ${app.job.title} at ${app.job.company.name}`,
+        text: msg,
+        html: applicationRejectionTemplate({
+          studentName: app.student.name || 'Student',
+          companyName: app.job.company.name,
+          jobTitle: app.job.title,
+          reason: rejReason,
+          portalUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+        }),
+      });
+      app.rejectionEmailSent = !!emailRes?.success;
+    }
+    await app.save();
+    return res.json(app);
+  }
+
   await app.save();
-  notify(app.student.user, `Application ${status}`, `Your application for ${app.job.title} at ${app.job.company.name} is now "${status}".`);
+  await notify(app.student.user, `Application ${status}`, `Your application for ${app.job.title} at ${app.job.company.name} is now "${status}".`);
   res.json(app);
 }));
 

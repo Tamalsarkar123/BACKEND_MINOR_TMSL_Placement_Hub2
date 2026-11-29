@@ -164,16 +164,28 @@ exports.interviewNotificationTemplate = ({
   roundNumber,
   date,
   time,
+  endTime,
   mode,
+  meetingPlatform,
   meetingLink,
+  meetingInstructions,
   venue,
+  buildingRoom,
+  completeAddress,
+  reportingTime,
+  venueInstructions,
+  whatWillHappen,
+  description,
+  topics,
   additionalInstructions,
   portalUrl,
 }) => {
   const isOnline = String(mode).toLowerCase() === 'online';
+  const timeDisplay = endTime ? `${time} – ${endTime}` : time;
 
-  const modeRow = isOnline
+  const modeRows = isOnline
     ? `
+      ${meetingPlatform ? infoRow('Platform', meetingPlatform) : ''}
       <tr>
         <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
           Meeting Link
@@ -183,16 +195,14 @@ exports.interviewNotificationTemplate = ({
             ${esc(meetingLink)}
           </a>
         </td>
-      </tr>`
+      </tr>
+      ${meetingInstructions ? infoRow('Meeting Instructions', meetingInstructions) : ''}`
     : `
-      <tr>
-        <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
-          Venue
-        </td>
-        <td style="padding:7px 12px;font-weight:600;font-size:.88rem">
-          ${esc(venue)}
-        </td>
-      </tr>`;
+      ${infoRow('Venue', venue)}
+      ${buildingRoom ? infoRow('Building / Room', buildingRoom) : ''}
+      ${completeAddress ? infoRow('Address', completeAddress) : ''}
+      ${reportingTime ? infoRow('Reporting Time', reportingTime) : ''}
+      ${venueInstructions ? infoRow('Venue Instructions', venueInstructions) : ''}`;
 
   const tips = isOnline
     ? `
@@ -201,21 +211,25 @@ exports.interviewNotificationTemplate = ({
       <li>Keep your <strong>resume ready</strong>.</li>
     `
     : `
-      <li>Arrive at venue <strong>15 minutes before</strong> scheduled time.</li>
+      <li>Arrive at venue <strong>15 minutes before</strong> scheduled time${reportingTime ? ` (Reporting: ${esc(reportingTime)})` : ''}.</li>
       <li>Bring <strong>updated resume</strong> and <strong>college ID card</strong>.</li>
       <li>Dress in <strong>formal attire</strong>.</li>
     `;
 
-  const instrBlock = additionalInstructions
-    ? `
-      <h3 style="color:#4f46e5;margin:16px 0 6px">
-        📝 Additional Instructions
-      </h3>
-      <p style="color:#374151;font-size:.9rem">
-        ${esc(additionalInstructions)}
-      </p>
-    `
-    : '';
+  const detailBlocks = [
+    whatWillHappen && `
+      <h3 style="color:#4f46e5;margin:16px 0 6px">💡 What Will Happen in This Round</h3>
+      <p style="color:#374151;font-size:.9rem;margin:0 0 10px">${esc(whatWillHappen)}</p>`,
+    description && `
+      <h3 style="color:#4f46e5;margin:12px 0 6px">📄 Description</h3>
+      <p style="color:#374151;font-size:.9rem;margin:0 0 10px">${esc(description)}</p>`,
+    topics && `
+      <h3 style="color:#4f46e5;margin:12px 0 6px">🎯 Topics / Skills Evaluated</h3>
+      <p style="color:#374151;font-size:.9rem;margin:0 0 10px">${esc(topics)}</p>`,
+    additionalInstructions && `
+      <h3 style="color:#4f46e5;margin:12px 0 6px">📝 Additional Instructions</h3>
+      <p style="color:#374151;font-size:.9rem;margin:0 0 10px">${esc(additionalInstructions)}</p>`,
+  ].filter(Boolean).join('');
 
   return layout(`
     <p>Dear <strong>${esc(studentName)}</strong>,</p>
@@ -237,21 +251,21 @@ exports.interviewNotificationTemplate = ({
         ${infoRow('Job Role', jobTitle)}
         ${infoRow('Interview Round', `${roundName} (Round ${roundNumber})`)}
         ${infoRow('Date', date)}
-        ${infoRow('Time', time)}
+        ${infoRow('Time', timeDisplay)}
         ${infoRow('Mode', mode)}
-        ${modeRow}
+        ${modeRows}
       </tbody>
     </table>
 
-    <h3 style="color:#4f46e5;margin:0 0 8px">
+    ${detailBlocks}
+
+    <h3 style="color:#4f46e5;margin:14px 0 8px">
       📌 Important Instructions
     </h3>
 
     <ul style="margin:0 0 16px;padding-left:20px;color:#374151;font-size:.9rem">
       ${tips}
     </ul>
-
-    ${instrBlock}
 
     ${btn('Open Placement Portal', portalUrl)}
 
@@ -334,6 +348,44 @@ exports.roundRejectionTemplate = ({
     <p style="color:#374151;font-size:.9rem">
       We appreciate your effort and encourage you to apply for future
       opportunities. Best of luck in your placement journey!
+    </p>
+
+    ${btn('View Other Opportunities', portalUrl)}
+
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
+
+// ─── 5b. Application Rejection Template ───────────────────────────
+
+exports.applicationRejectionTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  reason,
+  portalUrl,
+}) =>
+  layout(`
+    <p>Dear <strong>${esc(studentName)}</strong>,</p>
+
+    <p>
+      Thank you for applying for <strong>${esc(jobTitle)}</strong> at
+      <strong>${esc(companyName)}</strong>.
+    </p>
+
+    <p>
+      We regret to inform you that your application has been
+      <strong style="color:#dc2626">not shortlisted / rejected</strong>
+      for this drive.
+    </p>
+
+    ${reason ? infoTable([['Reason / Remarks', reason]]) : ''}
+
+    <p style="color:#374151;font-size:.9rem">
+      We appreciate your interest and encourage you to apply for upcoming placement drives.
     </p>
 
     ${btn('View Other Opportunities', portalUrl)}
