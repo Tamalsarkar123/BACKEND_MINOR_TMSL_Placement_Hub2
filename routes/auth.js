@@ -6,7 +6,16 @@ const User = require('../models/User');
 const Student = require('../models/Student');
 const { protect } = require('../middleware/auth');
 const asyncHandler = require('../utils/asyncHandler');
+
 const mailer = require('../utils/mailer');
+
+const { sendMail, template } = require('../utils/mailer');
+
+// const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const OtpVerification = require('../models/OtpVerification');
+
+
 const PasswordReset = require("../models/PasswordReset");
 const emailTemplate = require("../utils/emailTemplate");
 
@@ -17,17 +26,40 @@ const sign = (user) =>
 const payload = (user) => ({ id: user._id, email: user.email, role: user.role });
 
 // Student registration (admins are created via `npm run seed`)
-router.post('/register', asyncHandler(async (req, res) => {
-  const { name, email, password, rollNumber } = req.body;
 
-  if (!name || !email || !password || !rollNumber) {
+
+router.post('/register', asyncHandler(async (req, res) => {
+  const { name, email, password, rollNumber, passingYear } = req.body;
+
+  // 1. Validate required fields
+  if (!name || !email || !password || !rollNumber || !passingYear) {
     return res.status(400).json({
-      message: 'Name, email, password and roll number are required'
+      message: 'All fields are required'
+    });
+  }
+
+  if (password.length < 6) {
+    return res.status(400).json({
+      message: 'Password must be at least 6 characters'
     });
   }
 
   const normalizedEmail = email.toLowerCase().trim();
+  const normalizedRollNumber = rollNumber.trim();
 
+  if (!/^\d{11}$/.test(normalizedRollNumber)) {
+    return res.status(400).json({
+      message: 'Roll number must be exactly 11 digits'
+    });
+  }
+
+  if (!/^\d{4}$/.test(String(passingYear))) {
+    return res.status(400).json({
+      message: 'Valid passing year is required'
+    });
+  }
+
+  // 2. Check existing email
   const existingUser = await User.findOne({
     email: normalizedEmail
   });
@@ -38,8 +70,9 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
+  // 3. Check existing roll number
   const existingStudent = await Student.findOne({
-    rollNumber: rollNumber.trim()
+    rollNumber: normalizedRollNumber
   });
 
   if (existingStudent) {
@@ -48,35 +81,72 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
-  const user = await User.create({
-    email: normalizedEmail,
-    password,
-    role: 'student'
-  });
+  // 4. Generate OTP
+  const otp = crypto.randomInt(100000, 1000000).toString();
+  const otpHash = await bcrypt.hash(otp, 10);
+
+  let user;
 
   try {
-    await Student.create({
-      user: user._id,
+    // 5. Create only an unverified User
+    user = await User.create({
       name: name.trim(),
-      rollNumber: rollNumber.trim()
+      email: normalizedEmail,
+      password,
+      rollNumber: normalizedRollNumber,
+      passingYear: Number(passingYear),
+      role: 'student',
+      isVerified: false
     });
+
+    // 6. Save OTP
+    await OtpVerification.findOneAndUpdate(
+      { email: normalizedEmail },
+      {
+        email: normalizedEmail,
+        otpHash,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+        attempts: 0
+      },
+      { upsert: true, new: true }
+    );
+
+    // 7. Send OTP email
+    await sendMail({
+      to: normalizedEmail,
+      subject: 'Campus Placement Portal - Email Verification',
+      text: `Hi ${name}, your OTP is ${otp}. It is valid for 5 minutes.`,
+      html: template(
+        `Welcome, ${name}!`,
+        `Your email verification OTP is <h2>${otp}</h2>
+         <p>This OTP is valid for 5 minutes.</p>
+         <p>Please do not share it with anyone.</p>`
+      )
+    });
+
   } catch (error) {
-    await User.findByIdAndDelete(user._id);
+
+    // 8. Rollback incomplete registration
+    await OtpVerification.deleteOne({
+      email: normalizedEmail
+    });
+
+    if (user) {
+      await User.findByIdAndDelete(user._id);
+    }
+
     throw error;
   }
-  sendMail({
-    to: user.email,
-    subject: 'Welcome to the Campus Placement Portal',
-    text: `Hi ${name}, your account is ready. Complete your profile and upload your resume to start applying.`,
-    html: template(`Welcome, ${name}!`, 'Your account is ready. Complete your profile and upload your resume to start applying for placement drives.'),
 
-  })
-
+  // 9. Response
   res.status(201).json({
-    token: sign(user),
-    user: payload(user)
+    success: true,
+    message: 'Registration successful. OTP sent to your email.',
+    email: normalizedEmail
   });
 }));
+
+
 
 router.post('/login', asyncHandler(async (req, res) => {
   const { email, password } = req.body;
@@ -85,8 +155,203 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!user || !(await user.matchPassword(password))) {
     return res.status(401).json({ message: 'Invalid email or password' });
   }
+  if (!user.isVerified) {
+    return res.status(403).json({
+      message: 'Please verify your email before logging in'
+    });
+  }
   res.json({ token: sign(user), user: payload(user) });
 }));
+
+
+
+router.post('/verify-otp', asyncHandler(async (req, res) => {
+  const { email, otp } = req.body;
+
+  if (!email || !otp) {
+    return res.status(400).json({
+      message: 'Email and OTP are required'
+    });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  const otpRecord = await OtpVerification.findOne({
+    email: normalizedEmail
+  });
+
+  if (!otpRecord) {
+    return res.status(404).json({
+      message: 'OTP not found or expired'
+    });
+  }
+
+  // Check expiry
+  if (otpRecord.expiresAt <= new Date()) {
+    await OtpVerification.deleteOne({
+      email: normalizedEmail
+    });
+
+    return res.status(400).json({
+      message: 'OTP has expired'
+    });
+  }
+
+  // Check maximum attempts
+  if (otpRecord.attempts >= 5) {
+    await OtpVerification.deleteOne({
+      email: normalizedEmail
+    });
+
+    return res.status(429).json({
+      message: 'Too many attempts. Request a new OTP.'
+    });
+  }
+
+  // Verify hashed OTP
+  const isValid = await bcrypt.compare(
+    String(otp),
+    otpRecord.otpHash
+  );
+
+  if (!isValid) {
+    otpRecord.attempts++;
+    await otpRecord.save();
+
+    return res.status(401).json({
+      message: 'Invalid OTP'
+    });
+  }
+
+  // Find registered user
+  const user = await User.findOne({
+    email: normalizedEmail
+  });
+
+  if (!user) {
+    return res.status(404).json({
+      message: 'User not found'
+    });
+  }
+
+  if (user.isVerified) {
+    return res.status(400).json({
+      message: 'Email is already verified'
+    });
+  }
+
+  // Validate temporary registration details
+  if (!user.name || !user.rollNumber || !user.passingYear) {
+    return res.status(400).json({
+      message: 'Registration details are incomplete. Please register again.'
+    });
+  }
+
+  // Create Student profile only after successful OTP verification
+  const existingStudent = await Student.findOne({
+    rollNumber: user.rollNumber
+  });
+
+  if (existingStudent) {
+    return res.status(409).json({
+      message: 'This roll number is already registered'
+    });
+  }
+
+  await Student.create({
+    user: user._id,
+    name: user.name,
+    rollNumber: user.rollNumber,
+    passingYear: user.passingYear
+  });
+
+  // Mark user as verified
+  user.isVerified = true;
+  await user.save();
+
+  // Delete OTP after successful verification
+  await OtpVerification.deleteOne({
+    email: normalizedEmail
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'Email verified and student profile created successfully',
+    token: sign(user),
+    user: payload(user)
+  });
+}));
+
+
+
+
+router.post('/resend-otp', asyncHandler(async (req, res) => {
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).json({
+      message: 'Email is required'
+    });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  // Check whether user exists
+  const user = await User.findOne({
+    email: normalizedEmail
+  });
+
+  if (!user) {
+    return res.status(404).json({
+      message: 'User not found'
+    });
+  }
+
+  if (user.isVerified) {
+    return res.status(400).json({
+      message: 'Email is already verified'
+    });
+  }
+
+  // Generate new OTP
+  const otp = crypto.randomInt(100000, 1000000).toString();
+
+  // Hash OTP
+  const otpHash = await bcrypt.hash(otp, 10);
+
+  // Store new OTP with 5-minute expiry
+  await OtpVerification.findOneAndUpdate(
+    { email: normalizedEmail },
+    {
+      email: normalizedEmail,
+      otpHash,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      attempts: 0
+    },
+    { upsert: true, new: true }
+  );
+
+  // Send new OTP
+  await sendMail({
+    to: normalizedEmail,
+    subject: 'Campus Placement Portal - New OTP',
+
+    text: `Your new OTP is ${otp}. It is valid for 5 minutes.`,
+
+    html: template(
+      'Email Verification',
+      `<h2>${otp}</h2>
+       <p>Your new OTP is valid for 5 minutes.</p>
+       <p>Please do not share it with anyone.</p>`
+    )
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'A new OTP has been sent to your email.'
+  });
+}));
+
 
 router.get('/me', protect, (req, res) => res.json({ user: payload(req.user) }));
 

@@ -1,21 +1,51 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
-const { template, sendMail } = require('./mailer');
+const { sendMail, template } = require('./mailer');
 
-module.exports = async(user, title, message) =>{
+/**
+ * Create an in-app notification and optionally send an email.
+ *
+ * @param {ObjectId|string} userId
+ * @param {string} title
+ * @param {string} message
+ * @param {{ sendEmail?: boolean }} [options]
+ */
+module.exports = async (userId, title, message, { sendEmail = true } = {}) => {
   try {
-    Notification.create({ user, title, message });
-  const u=await User.findById(user).select('email');
-  if(u?.email){
-    // send email
-    sendMail({ to: u.email, subject: `[Placement Portal] ${title}`, text: message, html: template(title, message) });
-  }
-    
-  } catch (error) {
-    console.error('notify failed:', error.message);
-    
-  }
-  
+    if (!userId) return false;
 
-}
-  // Notification.create({ user, title, message }).catch((e) => console.error('notify failed', e.message));
+    // 1. Create in-app notification
+    await Notification.create({
+      user: userId,
+      title,
+      message,
+    });
+
+    if (!sendEmail) return true;
+
+    // 2. Find user's email
+    const user = await User.findById(userId).select('email');
+
+    // 3. Send email if email exists
+    if (user?.email) {
+      const result = await sendMail({
+        to: user.email,
+        subject: `[Placement Cell] ${title}`,
+        text: message,
+        html: template(title, message),
+      });
+
+      if (!result?.success) {
+        console.error(
+          `Email notification failed for ${user.email}:`,
+          result?.error || 'Unknown error'
+        );
+      }
+    }
+
+    return true;
+  } catch (error) {
+    console.error('Notify failed:', error.message);
+    return false;
+  }
+};
