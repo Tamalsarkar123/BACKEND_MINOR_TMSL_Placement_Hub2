@@ -72,8 +72,7 @@ exports.template = (title, message) => `
     <p style="margin:0 0 16px;line-height:1.5">${esc(message)}</p>
     <a href="${esc(process.env.CLIENT_URL || 'http://localhost:5173')}" style="background:#4f46e5;color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;display:inline-block">Open portal</a>
 
-const layout = (body) => `
-  < div style = "font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff" >
+const layout = (body) =><div style = "font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff" >
   <div style="background:#4f46e5;color:#fff;padding:18px 24px">
     <div style="font-size:20px;font-weight:bold">🎓 Campus Placement Portal</div>
     <div style="font-size:13px;opacity:.85;margin-top:2px">Techno Main Salt Lake — Placement Cell</div>

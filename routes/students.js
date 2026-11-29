@@ -10,7 +10,10 @@ const Notification = require('../models/Notification');
 const { protect, authorize } = require('../middleware/auth');
 const upload    = require('../middleware/upload');
 const asyncHandler = require('../utils/asyncHandler');
-
+const {
+    uploadOnCloudinary,
+    deleteFromeCloudinary
+} = require("../service/cloudinary.service");
 const { isValidPhone, PHONE_ERROR } = require('../utils/phoneValidator');
 
 
