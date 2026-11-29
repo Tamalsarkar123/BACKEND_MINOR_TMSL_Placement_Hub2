@@ -1,5 +1,4 @@
 /**
-
  * bulkOps.js — All bulk round-management operations
  *
  * GET  /api/bulk/stats/:jobId              Job + round stats
@@ -95,13 +94,11 @@ router.get('/stats/:jobId', asyncHandler(async (req, res) => {
 // POST /api/bulk/assign-round1
 // Body: { jobId }
 // ─────────────────────────────────────────────────────────────────
-
 router.post('/assign-round1', asyncHandler(async (req, res) => {
   const { jobId } = req.body;
   if (!jobId) return res.status(400).json({ message: 'jobId is required' });
 
   const job = await Job.findById(jobId).populate('company', 'name');
-
   if (!job)              return res.status(404).json({ message: 'Job not found' });
   if (job.resultDeclared) return res.status(400).json({ message: 'Results declared. Job is locked.' });
 
@@ -113,22 +110,18 @@ router.post('/assign-round1', asyncHandler(async (req, res) => {
     return res.json({ message: 'No eligible applications to assign.', updated: 0 });
   }
 
-
   const bulkOps = eligible.map((app) => ({
     updateOne: {
       filter: { _id: app._id },
       update: {
         $set: { currentRound: 1, status: 'Shortlisted' },
         $push: {
-
-          history: { status: 'Shortlisted', at: new Date() },
-
+          history:      { status: 'Shortlisted', at: new Date() },
           roundHistory: { round: 1, assignedAt: new Date(), note: 'Bulk assigned to Round 1' },
         },
       },
     },
   }));
-
   const result = await Application.bulkWrite(bulkOps, { ordered: false });
 
   eligible.forEach((app) => {
@@ -182,20 +175,16 @@ router.post('/preview-shortlist', uploadExcel.single('file'), asyncHandler(async
   const wrongRound     = [];
   const alreadyProcessed = [];
 
-
   applications.forEach((app) => {
     const rn = app.student.rollNumber;
     if (app.currentRound === round) {
-
       eligibleApps.push({ applicationId: app._id, studentId: app.student._id, rollNumber: rn, name: app.student.name, currentRound: app.currentRound, status: app.status });
-
     } else if (app.currentRound > round) {
       alreadyProcessed.push({ rollNumber: rn, name: app.student.name, currentRound: app.currentRound });
     } else {
       wrongRound.push({ rollNumber: rn, name: app.student.name, currentRound: app.currentRound });
     }
   });
-
 
   // Students who were in this round but NOT in the Excel → will be auto-rejected
   const eligibleStudentIds = new Set(eligibleApps.map((e) => String(e.studentId)));
@@ -240,21 +229,17 @@ router.post('/confirm-shortlist', asyncHandler(async (req, res) => {
   if (!toAdvance.length) return res.status(400).json({ message: 'No valid applications to advance.' });
 
   const advanceOps = toAdvance.map((app) => ({
-
     updateOne: {
       filter: { _id: app._id },
       update: {
         $set: { currentRound: nextRound, status: 'Shortlisted' },
         $push: {
-
           history:      { status: 'Shortlisted', at: new Date() },
           roundHistory: { round: nextRound, assignedAt: new Date(), note: `Advanced R${round}→R${nextRound} via Excel` },
-
         },
       },
     },
   }));
-
   await Application.bulkWrite(advanceOps, { ordered: false });
 
   // Auto-reject remaining Round-N students not in the uploaded list
@@ -378,12 +363,10 @@ router.post('/schedule-interviews', asyncHandler(async (req, res) => {
           date: displayDate, time: displayTime, mode,
           meetingLink: meetingLink || '', venue: venue || '',
           additionalInstructions, portalUrl,
-
         }),
       });
     }
   }
-
   const emailResults = await sendMailBatch(mailMsgs);
   const emailsFailed = emailResults.filter((r) => !r.success).length;
 
@@ -530,6 +513,5 @@ router.get('/template/:type', asyncHandler(async (req, res) => {
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.send(buf);
 }));
-
 
 module.exports = router;

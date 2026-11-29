@@ -1,10 +1,28 @@
-const nodemailer = require('nodemailer');
 
+const nodemailer = require('nodemailer');
 
 let transporter;
 
-const enabled = () =>
-  process.env.EMAIL_ENABLED === 'true' && !!process.env.SMTP_USER && !!process.env.SMTP_PASS;
+// ─── Email Configuration ──────────────────────────────────────────
+
+const enabled = () => {
+  const result =
+    process.env.EMAIL_ENABLED === 'true' &&
+    !!process.env.SMTP_USER &&
+    !!process.env.SMTP_PASS;
+
+  return result;
+};
+
+console.log('===== EMAIL CONFIG DEBUG =====');
+console.log('EMAIL_ENABLED:', process.env.EMAIL_ENABLED);
+console.log('SMTP_HOST:', process.env.SMTP_HOST);
+console.log('SMTP_PORT:', process.env.SMTP_PORT);
+console.log('SMTP_USER exists:', !!process.env.SMTP_USER);
+console.log('SMTP_PASS exists:', !!process.env.SMTP_PASS);
+console.log('==============================');
+
+// ─── Nodemailer Transporter ───────────────────────────────────────
 
 const getTransport = () => {
   if (!transporter) {
@@ -12,82 +30,208 @@ const getTransport = () => {
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port: Number(process.env.SMTP_PORT) || 587,
       secure: process.env.SMTP_SECURE === 'true',
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
     });
   }
+
   return transporter;
 };
 
-// Verify on startup
-if (process.env.EMAIL_ENABLED === 'true') {
-  getTransport().verify()
-    .then(() => console.log('✅ SMTP connection verified'))
-    .catch(err => console.error('❌ SMTP failed:', err.message));
+// Verify SMTP connection only when email is enabled
+if (enabled()) {
+  getTransport()
+    .verify()
+    .then(() => console.log('SMTP connection successful!'))
+    .catch((err) =>
+      console.error('SMTP connection failed:', err.message)
+    );
 }
 
-const esc = (s) =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// ─── HTML Helpers ─────────────────────────────────────────────────
 
-// ── Shared layout ────────────────────────────────────────────────
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
+
 const layout = (body) => `
 <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff">
   <div style="background:#4f46e5;color:#fff;padding:18px 24px">
     <div style="font-size:20px;font-weight:bold">🎓 Campus Placement Portal</div>
     <div style="font-size:13px;opacity:.85;margin-top:2px">Techno Main Salt Lake — Placement Cell</div>
   </div>
-  <div style="padding:24px;color:#1f2937;line-height:1.65">${body}</div>
+
+  <div style="padding:24px;color:#1f2937;line-height:1.65">
+    ${body}
+  </div>
+
   <div style="background:#f9fafb;color:#6b7280;padding:12px 24px;font-size:12px;border-top:1px solid #e5e7eb">
     Automated message from Placement Cell, TMSL. Do not reply.<br>
     For queries, contact your Placement Coordinator.
   </div>
 </div>`;
 
-const infoRow = (l, v) =>
-  `<tr><td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">${esc(l)}</td>
-       <td style="padding:7px 12px;font-weight:600;font-size:.88rem">${esc(String(v ?? '—'))}</td></tr>`;
+const infoRow = (label, value) => `
+<tr>
+  <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
+    ${esc(label)}
+  </td>
+  <td style="padding:7px 12px;font-weight:600;font-size:.88rem">
+    ${esc(String(value ?? '—'))}
+  </td>
+</tr>`;
 
-const infoTable = (rows) =>
-  `<table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:16px 0">
-    <tbody>${rows.map(([l, v]) => infoRow(l, v)).join('')}</tbody>
-  </table>`;
+const infoTable = (rows) => `
+<table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:16px 0">
+  <tbody>
+    ${rows.map(([label, value]) => infoRow(label, value)).join('')}
+  </tbody>
+</table>`;
 
-const btn = (text, url) =>
-  `<a href="${esc(url)}" style="display:inline-block;margin-top:8px;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">${esc(text)}</a>`;
+const btn = (text, url) => `
+<a href="${esc(url || process.env.CLIENT_URL || 'http://localhost:5173')}"
+   style="display:inline-block;margin-top:8px;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">
+  ${esc(text)}
+</a>`;
 
-// ── 1. Generic simple template (OTP, etc.) ───────────────────────
+// ─── 1. Generic Email Template ─────────────────────────────────────
+
 exports.template = (title, message) =>
-  layout(`<h2 style="margin:0 0 12px">${esc(title)}</h2>
-  <div style="line-height:1.6">${message}</div>
-  ${btn('Open Portal', process.env.CLIENT_URL || 'http://localhost:5173')}`);
+  layout(`
+    <h2 style="margin:0 0 12px">${esc(title)}</h2>
+    <div style="line-height:1.6">${message}</div>
+    ${btn('Open Portal', process.env.CLIENT_URL)}
+  `);
 
-// ── 2. New Job Announcement ──────────────────────────────────────
-exports.jobAnnouncementTemplate = ({ studentName, companyName, jobTitle, jobType, location, packageLPA, deadline, portalUrl }) =>
+// ─── 2. Job Announcement Template ─────────────────────────────────
+
+exports.jobAnnouncementTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  jobType,
+  location,
+  packageLPA,
+  deadline,
+  portalUrl,
+}) =>
   layout(`
     <p>Dear <strong>${esc(studentName)}</strong>,</p>
-    <p>A new placement drive is open and <strong style="color:#16a34a">you are eligible to apply!</strong></p>
-    <h3 style="color:#4f46e5">🏢 ${esc(companyName)} — ${esc(jobTitle)}</h3>
-    ${infoTable([['Job Type', jobType], ['Location', location], ['Package', packageLPA], ['Apply Before', deadline]])}
-    <p style="color:#4b5563;font-size:.9rem">⏰ Apply before the deadline through the portal.</p>
-    ${btn('Apply Now', portalUrl)}
-    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">Regards,<br><strong>Placement Cell</strong><br>Techno Main Salt Lake</p>`);
 
-// ── 3. Interview Notification ────────────────────────────────────
-exports.interviewNotificationTemplate = ({ studentName, companyName, jobTitle, roundName, roundNumber, date, time, mode, meetingLink, venue, additionalInstructions, portalUrl }) => {
+    <p>
+      A new placement drive is open and
+      <strong style="color:#16a34a">you are eligible to apply!</strong>
+    </p>
+
+    <h3 style="color:#4f46e5">
+      🏢 ${esc(companyName)} — ${esc(jobTitle)}
+    </h3>
+
+    ${infoTable([
+      ['Job Type', jobType],
+      ['Location', location],
+      ['Package', packageLPA],
+      ['Apply Before', deadline],
+    ])}
+
+    <p style="color:#4b5563;font-size:.9rem">
+      ⏰ Apply before the deadline through the portal.
+    </p>
+
+    ${btn('Apply Now', portalUrl)}
+
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
+
+// ─── 3. Interview Notification Template ────────────────────────────
+
+exports.interviewNotificationTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  roundName,
+  roundNumber,
+  date,
+  time,
+  mode,
+  meetingLink,
+  venue,
+  additionalInstructions,
+  portalUrl,
+}) => {
   const isOnline = String(mode).toLowerCase() === 'online';
+
   const modeRow = isOnline
-    ? `<tr><td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">Meeting Link</td>
-        <td style="padding:7px 12px;font-weight:600;font-size:.88rem"><a href="${esc(meetingLink)}" style="color:#4f46e5">${esc(meetingLink)}</a></td></tr>`
-    : `<tr><td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">Venue</td>
-        <td style="padding:7px 12px;font-weight:600;font-size:.88rem">${esc(venue)}</td></tr>`;
+    ? `
+      <tr>
+        <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
+          Meeting Link
+        </td>
+        <td style="padding:7px 12px;font-weight:600;font-size:.88rem">
+          <a href="${esc(meetingLink)}" style="color:#4f46e5">
+            ${esc(meetingLink)}
+          </a>
+        </td>
+      </tr>`
+    : `
+      <tr>
+        <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
+          Venue
+        </td>
+        <td style="padding:7px 12px;font-weight:600;font-size:.88rem">
+          ${esc(venue)}
+        </td>
+      </tr>`;
+
   const tips = isOnline
-    ? '<li>Join the meeting <strong>10 minutes before</strong> scheduled time.</li><li>Stable internet connection and working camera/microphone required.</li><li>Keep your <strong>resume ready</strong>.</li>'
-    : '<li>Arrive at venue <strong>15 minutes before</strong> scheduled time.</li><li>Bring <strong>updated resume</strong> and <strong>college ID card</strong>.</li><li>Dress in <strong>formal attire</strong>.</li>';
+    ? `
+      <li>Join the meeting <strong>10 minutes before</strong> scheduled time.</li>
+      <li>Stable internet connection and working camera/microphone required.</li>
+      <li>Keep your <strong>resume ready</strong>.</li>
+    `
+    : `
+      <li>Arrive at venue <strong>15 minutes before</strong> scheduled time.</li>
+      <li>Bring <strong>updated resume</strong> and <strong>college ID card</strong>.</li>
+      <li>Dress in <strong>formal attire</strong>.</li>
+    `;
+
   const instrBlock = additionalInstructions
-    ? `<h3 style="color:#4f46e5;margin:16px 0 6px">📝 Additional Instructions</h3><p style="color:#374151;font-size:.9rem">${esc(additionalInstructions)}</p>` : '';
+    ? `
+      <h3 style="color:#4f46e5;margin:16px 0 6px">
+        📝 Additional Instructions
+      </h3>
+      <p style="color:#374151;font-size:.9rem">
+        ${esc(additionalInstructions)}
+      </p>
+    `
+    : '';
+
   return layout(`
     <p>Dear <strong>${esc(studentName)}</strong>,</p>
-    <p>🎉 You have been <strong style="color:#16a34a">shortlisted</strong> for <strong>${esc(roundName)}</strong> for <strong>${esc(jobTitle)}</strong> at <strong>${esc(companyName)}</strong>.</p>
-    <h3 style="color:#4f46e5;margin:16px 0 8px">📋 Interview Details</h3>
+
+    <p>
+      🎉 You have been
+      <strong style="color:#16a34a">shortlisted</strong>
+      for <strong>${esc(roundName)}</strong>
+      for <strong>${esc(jobTitle)}</strong>
+      at <strong>${esc(companyName)}</strong>.
+    </p>
+
+    <h3 style="color:#4f46e5;margin:16px 0 8px">
+      📋 Interview Details
+    </h3>
+
     <table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:0 0 16px">
       <tbody>
         ${infoRow('Job Role', jobTitle)}
@@ -98,95 +242,295 @@ exports.interviewNotificationTemplate = ({ studentName, companyName, jobTitle, r
         ${modeRow}
       </tbody>
     </table>
-    <h3 style="color:#4f46e5;margin:0 0 8px">📌 Important Instructions</h3>
-    <ul style="margin:0 0 16px;padding-left:20px;color:#374151;font-size:.9rem">${tips}</ul>
+
+    <h3 style="color:#4f46e5;margin:0 0 8px">
+      📌 Important Instructions
+    </h3>
+
+    <ul style="margin:0 0 16px;padding-left:20px;color:#374151;font-size:.9rem">
+      ${tips}
+    </ul>
+
     ${instrBlock}
+
     ${btn('Open Placement Portal', portalUrl)}
-    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">Regards,<br><strong>Placement Cell</strong><br>Techno Main Salt Lake</p>`);
+
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
 };
 
-// ── 4. Interview Cancellation ─────────────────────────────────────
-exports.interviewCancellationTemplate = ({ studentName, companyName, jobTitle, roundName, date, time, reason, portalUrl }) =>
-  layout(`
-    <p>Dear <strong>${esc(studentName)}</strong>,</p>
-    <p>We regret to inform you that your scheduled interview has been <strong style="color:#dc2626">cancelled</strong>.</p>
-    ${infoTable([['Job Role', jobTitle], ['Company', companyName], ['Round', roundName], ['Scheduled Date', date], ['Scheduled Time', time], ['Reason', reason || 'Administrative reasons']])}
-    <p style="color:#374151;font-size:.9rem">Your application is still active and will be reviewed further. You will be notified of any next steps.</p>
-    ${btn('Open Placement Portal', portalUrl)}
-    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">Regards,<br><strong>Placement Cell</strong><br>Techno Main Salt Lake</p>`);
+// ─── 4. Interview Cancellation Template ────────────────────────────
 
-// ── 5. Round Rejection ────────────────────────────────────────────
-exports.roundRejectionTemplate = ({ studentName, companyName, jobTitle, roundNumber, portalUrl }) =>
+exports.interviewCancellationTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  roundName,
+  date,
+  time,
+  reason,
+  portalUrl,
+}) =>
   layout(`
     <p>Dear <strong>${esc(studentName)}</strong>,</p>
-    <p>Thank you for participating in the placement process for <strong>${esc(jobTitle)}</strong> at <strong>${esc(companyName)}</strong>.</p>
-    <p>After careful evaluation of Round ${roundNumber} interviews, we regret to inform you that you have <strong style="color:#dc2626">not been shortlisted</strong> for the next round.</p>
-    <p style="color:#374151;font-size:.9rem">We appreciate your effort and encourage you to apply for future opportunities. Best of luck in your placement journey!</p>
+
+    <p>
+      We regret to inform you that your scheduled interview has been
+      <strong style="color:#dc2626">cancelled</strong>.
+    </p>
+
+    ${infoTable([
+      ['Job Role', jobTitle],
+      ['Company', companyName],
+      ['Round', roundName],
+      ['Scheduled Date', date],
+      ['Scheduled Time', time],
+      ['Reason', reason || 'Administrative reasons'],
+    ])}
+
+    <p style="color:#374151;font-size:.9rem">
+      Your application is still active and will be reviewed further.
+      You will be notified of any next steps.
+    </p>
+
+    ${btn('Open Placement Portal', portalUrl)}
+
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
+
+// ─── 5. Round Rejection Template ───────────────────────────────────
+
+exports.roundRejectionTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  roundNumber,
+  portalUrl,
+}) =>
+  layout(`
+    <p>Dear <strong>${esc(studentName)}</strong>,</p>
+
+    <p>
+      Thank you for participating in the placement process for
+      <strong>${esc(jobTitle)}</strong> at
+      <strong>${esc(companyName)}</strong>.
+    </p>
+
+    <p>
+      After careful evaluation of Round ${esc(roundNumber)} interviews,
+      we regret to inform you that you have
+      <strong style="color:#dc2626">not been shortlisted</strong>
+      for the next round.
+    </p>
+
+    <p style="color:#374151;font-size:.9rem">
+      We appreciate your effort and encourage you to apply for future
+      opportunities. Best of luck in your placement journey!
+    </p>
+
     ${btn('View Other Opportunities', portalUrl)}
-    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">Regards,<br><strong>Placement Cell</strong><br>Techno Main Salt Lake</p>`);
 
-// ── 6. Final Result ────────────────────────────────────────────────
-exports.finalResultTemplate = ({ studentName, companyName, jobTitle, status, packageLPA, remarks, portalUrl }) => {
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
+
+// ─── 6. Final Result Template ──────────────────────────────────────
+
+exports.finalResultTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  status,
+  packageLPA,
+  remarks,
+  portalUrl,
+}) => {
   const isSelected = status === 'Selected';
+
   const header = isSelected
-    ? `<p>🎉 Congratulations <strong>${esc(studentName)}</strong>!</p>
-       <p>You have been <strong style="color:#16a34a">SELECTED</strong> for <strong>${esc(jobTitle)}</strong> at <strong>${esc(companyName)}</strong>.</p>`
-    : `<p>Dear <strong>${esc(studentName)}</strong>,</p>
-       <p>Thank you for your effort in the placement process. After final evaluation, we regret that you were <strong style="color:#dc2626">not selected</strong> for <strong>${esc(jobTitle)}</strong> at <strong>${esc(companyName)}</strong>.</p>`;
+    ? `
+      <p>🎉 Congratulations <strong>${esc(studentName)}</strong>!</p>
+      <p>
+        You have been
+        <strong style="color:#16a34a">SELECTED</strong>
+        for <strong>${esc(jobTitle)}</strong>
+        at <strong>${esc(companyName)}</strong>.
+      </p>
+    `
+    : `
+      <p>Dear <strong>${esc(studentName)}</strong>,</p>
+      <p>
+        Thank you for your effort in the placement process.
+        After final evaluation, we regret that you were
+        <strong style="color:#dc2626">not selected</strong>
+        for <strong>${esc(jobTitle)}</strong>
+        at <strong>${esc(companyName)}</strong>.
+      </p>
+    `;
+
   const rows = isSelected
-    ? [['Company', companyName], ['Job Role', jobTitle], ['Package', packageLPA || 'As per company norms'], ...(remarks ? [['Remarks', remarks]] : [])]
-    : [['Company', companyName], ['Job Role', jobTitle], ...(remarks ? [['Remarks', remarks]] : [])];
-  return layout(`${header}${infoTable(rows)}
-    ${isSelected ? '<p style="color:#374151;font-size:.9rem">The Placement Cell will share further joining details soon. Congratulations again!</p>' : '<p style="color:#374151;font-size:.9rem">We encourage you to apply for future drives. Best wishes!</p>'}
+    ? [
+        ['Company', companyName],
+        ['Job Role', jobTitle],
+        ['Package', packageLPA || 'As per company norms'],
+        ...(remarks ? [['Remarks', remarks]] : []),
+      ]
+    : [
+        ['Company', companyName],
+        ['Job Role', jobTitle],
+        ...(remarks ? [['Remarks', remarks]] : []),
+      ];
+
+  return layout(`
+    ${header}
+    ${infoTable(rows)}
+
+    ${
+      isSelected
+        ? `<p style="color:#374151;font-size:.9rem">
+             The Placement Cell will share further joining details soon.
+             Congratulations again!
+           </p>`
+        : `<p style="color:#374151;font-size:.9rem">
+             We encourage you to apply for future drives. Best wishes!
+           </p>`
+    }
+
     ${btn('Open Placement Portal', portalUrl)}
-    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">Regards,<br><strong>Placement Cell</strong><br>Techno Main Salt Lake</p>`);
+
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
 };
 
-// ── 7. Company Selection Confirmation ─────────────────────────────
-exports.companySelectionTemplate = ({ studentName, companyName, jobTitle, instructions, portalUrl }) =>
+// ─── 7. Company Selection Confirmation Template ────────────────────
+
+exports.companySelectionTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  instructions,
+  portalUrl,
+}) =>
   layout(`
     <p>🎉 Congratulations, <strong>${esc(studentName)}</strong>!</p>
-    <p>We are delighted to inform you that <strong>${esc(companyName)}</strong> has <strong style="color:#16a34a">selected you</strong> for the position of <strong>${esc(jobTitle)}</strong>.</p>
-    ${instructions ? `<h3 style="color:#4f46e5;margin:16px 0 6px">📝 Next Steps / Instructions</h3><p style="color:#374151;font-size:.9rem">${esc(instructions)}</p>` : ''}
-    <p style="color:#374151;font-size:.9rem">The Placement Cell will coordinate with you regarding joining formalities. Please check your email regularly.</p>
-    ${btn('Open Placement Portal', portalUrl)}
-    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">Regards,<br><strong>Placement Cell</strong><br>Techno Main Salt Lake</p>`);
 
-// ── sendMail with batching ─────────────────────────────────────────
-/**
- * Send a single email. Returns { success, to, error? }.
- */
+    <p>
+      We are delighted to inform you that
+      <strong>${esc(companyName)}</strong> has
+      <strong style="color:#16a34a">selected you</strong>
+      for the position of <strong>${esc(jobTitle)}</strong>.
+    </p>
+
+    ${
+      instructions
+        ? `<h3 style="color:#4f46e5;margin:16px 0 6px">
+             📝 Next Steps / Instructions
+           </h3>
+           <p style="color:#374151;font-size:.9rem">
+             ${esc(instructions)}
+           </p>`
+        : ''
+    }
+
+    <p style="color:#374151;font-size:.9rem">
+      The Placement Cell will coordinate with you regarding joining
+      formalities. Please check your email regularly.
+    </p>
+
+    ${btn('Open Placement Portal', portalUrl)}
+
+    <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
+      Regards,<br>
+      <strong>Placement Cell</strong><br>
+      Techno Main Salt Lake
+    </p>
+  `);
+
+// ─── 8. Send Single Email ──────────────────────────────────────────
+
 exports.sendMail = async ({ to, subject, text, html }) => {
   if (!enabled()) {
     console.log('Email disabled – skipping:', to);
-    return { success: false, to, error: 'Email service disabled' };
+
+    return {
+      success: false,
+      to,
+      error: 'Email service disabled',
+    };
   }
+
   try {
     const info = await getTransport().sendMail({
-      from: process.env.EMAIL_FROM || `"Placement Cell" <${process.env.SMTP_USER}>`,
-      to, subject, text, html,
+      from:
+        process.env.EMAIL_FROM ||
+        `"Placement Cell" <${process.env.SMTP_USER}>`,
+      to,
+      subject,
+      text,
+      html,
     });
-    return { success: true, to, messageId: info.messageId };
-  } catch (err) {
-    console.error('sendMail failed:', to, err.message);
-    return { success: false, to, error: err.message };
+
+    console.log('Email sent successfully!');
+    console.log('Message ID:', info.messageId);
+    console.log('Accepted:', info.accepted);
+    console.log('Rejected:', info.rejected);
+
+    return {
+      success: true,
+      to,
+      messageId: info.messageId,
+    };
+  } catch (error) {
+    console.error('Email failed:', to, error.message);
+
+    return {
+      success: false,
+      to,
+      error: error.message,
+    };
   }
 };
 
-/**
- * Send emails in controlled batches (default 5/batch, 1200ms delay).
- * Returns array of { success, to, error? }.
- */
-exports.sendMailBatch = async (messages, { batchSize = 5, delayMs = 1200 } = {}) => {
+// ─── 9. Send Emails in Batches ─────────────────────────────────────
+
+exports.sendMailBatch = async (
+  messages,
+  { batchSize = 5, delayMs = 1200 } = {}
+) => {
   const results = [];
+
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return results;
+  }
+
   for (let i = 0; i < messages.length; i += batchSize) {
     const batch = messages.slice(i, i + batchSize);
-    const batchResults = await Promise.all(batch.map(exports.sendMail));
+
+    const batchResults = await Promise.all(
+      batch.map((message) => exports.sendMail(message))
+    );
+
     results.push(...batchResults);
+
     if (i + batchSize < messages.length) {
-      await new Promise((r) => setTimeout(r, delayMs));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
-  return results;
 
+  return results;
 };
