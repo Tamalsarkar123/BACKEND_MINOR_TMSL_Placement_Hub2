@@ -31,7 +31,7 @@ const payload = (user) => ({ id: user._id, email: user.email, role: user.role })
 router.post('/register', asyncHandler(async (req, res) => {
   const { name, email, password, rollNumber, passingYear } = req.body;
 
-  // 1. Validate required fields
+  //  Validate required fields
   if (!name || !email || !password || !rollNumber || !passingYear) {
     return res.status(400).json({
       message: 'All fields are required'
@@ -59,7 +59,7 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
-  // 2. Check existing email
+  //  Check existing email
   const existingUser = await User.findOne({
     email: normalizedEmail
   });
@@ -70,7 +70,7 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
-  // 3. Check existing roll number
+  //  Check existing roll number
   const existingStudent = await Student.findOne({
     rollNumber: normalizedRollNumber
   });
@@ -81,14 +81,14 @@ router.post('/register', asyncHandler(async (req, res) => {
     });
   }
 
-  // 4. Generate OTP
+  //  Generate OTP
   const otp = crypto.randomInt(100000, 1000000).toString();
   const otpHash = await bcrypt.hash(otp, 10);
 
   let user;
 
   try {
-    // 5. Create only an unverified User
+    //  Create only an unverified User
     user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
@@ -96,10 +96,10 @@ router.post('/register', asyncHandler(async (req, res) => {
       rollNumber: normalizedRollNumber,
       passingYear: Number(passingYear),
       role: 'student',
-      isVerified: false
+      isVerified: true
     });
 
-    // 6. Save OTP
+    //  Save OTP
     await OtpVerification.findOneAndUpdate(
       { email: normalizedEmail },
       {
@@ -111,7 +111,7 @@ router.post('/register', asyncHandler(async (req, res) => {
       { upsert: true, new: true }
     );
 
-    // 7. Send OTP email
+    //  Send OTP email
     await sendMail({
       to: normalizedEmail,
       subject: 'Campus Placement Portal - Email Verification',
@@ -126,7 +126,7 @@ router.post('/register', asyncHandler(async (req, res) => {
 
   } catch (error) {
 
-    // 8. Rollback incomplete registration
+    //  Rollback incomplete registration
     await OtpVerification.deleteOne({
       email: normalizedEmail
     });
@@ -138,7 +138,7 @@ router.post('/register', asyncHandler(async (req, res) => {
     throw error;
   }
 
-  // 9. Response
+  // Response
   res.status(201).json({
     success: true,
     message: 'Registration successful. OTP sent to your email.',

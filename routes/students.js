@@ -176,18 +176,50 @@ router.get('/:id', authorize('admin'), asyncHandler(async (req, res) => {
 }));
 
 router.delete('/:id', authorize('admin'), asyncHandler(async (req, res) => {
-  const student = await Student.findById(req.params.id);
-  if (!student) return res.status(404).json({ message: 'Student not found' });
-  if (student.resume) fs.unlink(path.join(__dirname, '..', student.resume), () => {});
-  await Promise.all([
-    Application.deleteMany({ student: student._id }),
-    Interview.deleteMany({ student: student._id }),
-    Result.deleteMany({ student: student._id }),
-    Notification.deleteMany({ user: student.user }),
-  ]);
-  await User.findByIdAndDelete(student.user);
-  await student.deleteOne();
-  res.json({ message: 'Student removed' });
+
+
+    const student = await Student.findById(req.params.id);
+
+    if (!student) {
+        return res.status(404).json({
+            message: 'Student not found'
+        });
+    }
+
+    //  Store resume publicId before deleting student
+    const resumePublicId = student.resume?.publicId;
+
+    //  Delete related database records
+    await Promise.all([
+        Application.deleteMany({ student: student._id }),
+        Interview.deleteMany({ student: student._id }),
+        Result.deleteMany({ student: student._id }),
+        Notification.deleteMany({ user: student.user }),
+    ]);
+
+    //  Delete User document
+    await User.findByIdAndDelete(student.user);
+
+    //  Delete Student document
+    await student.deleteOne();
+
+    //  Delete resume from Cloudinary
+    let cloudinaryResult = null;
+
+    if (resumePublicId) {
+        cloudinaryResult = await deleteFromeCloudinary(
+            resumePublicId,
+            'raw'
+        );
+    }
+
+    //  Send response
+    res.json({
+        message: 'Student removed successfully',
+        resumeDeleted: cloudinaryResult?.success ?? false,
+        cloudinaryMessage: cloudinaryResult?.message ?? 'No resume found'
+    });
+
 }));
 
 module.exports = router;

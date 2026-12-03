@@ -50,7 +50,9 @@ if (enabled()) {
     );
 }
 
-// ─── HTML Helpers ─────────────────────────────────────────────────
+
+
+// ─── HTML Helpers ─────────────────────────────────────
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -61,64 +63,65 @@ const esc = (s) =>
     "'": '&#39;',
   }[c]));
 
-
 exports.esc = esc;
-// Simple branded HTML email body
-exports.template = (title, message) => `
-<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden">
-  <div style="background:#4f46e5;color:#fff;padding:16px 20px;font-size:18px;font-weight:bold">Campus Placement Portal</div>
-  <div style="padding:20px;color:#1f2937">
-    <h2 style="margin:0 0 12px;font-size:18px">${esc(title)}</h2>
-    <p style="margin:0 0 16px;line-height:1.5">${esc(message)}</p>
-    <a href="${esc(process.env.CLIENT_URL || 'http://localhost:5173')}" style="background:#4f46e5;color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;display:inline-block">Open portal</a>
 
-const layout = (body) =><div style = "font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff" >
-  <div style="background:#4f46e5;color:#fff;padding:18px 24px">
-    <div style="font-size:20px;font-weight:bold">🎓 Campus Placement Portal</div>
-    <div style="font-size:13px;opacity:.85;margin-top:2px">Techno Main Salt Lake — Placement Cell</div>
+// Common layout for all email templates
+const layout = (body) => `
+  <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff">
+
+    <div style="background:#4f46e5;color:#fff;padding:18px 24px">
+      <div style="font-size:20px;font-weight:bold">
+        🎓 Campus Placement Portal
+      </div>
+      <div style="font-size:13px;opacity:.85;margin-top:2px">
+        Techno Main Salt Lake — Placement Cell
+      </div>
+    </div>
+
+    <div style="padding:24px;color:#1f2937;line-height:1.65">
+      ${body}
+    </div>
+
+    <div style="background:#f9fafb;color:#6b7280;padding:12px 24px;font-size:12px;border-top:1px solid #e5e7eb">
+      Automated message from Placement Cell, TMSL. Do not reply.<br>
+      For queries, contact your Placement Coordinator.
+    </div>
+
   </div>
-
-  <div style="padding:24px;color:#1f2937;line-height:1.65">
-    ${body}
-  </div>
-
-  <div style="background:#f9fafb;color:#6b7280;padding:12px 24px;font-size:12px;border-top:1px solid #e5e7eb">
-    Automated message from Placement Cell, TMSL. Do not reply.<br>
-    For queries, contact your Placement Coordinator.
-
-  </div>
-</ > `;
+`;
 
 const infoRow = (label, value) => `
-  < tr >
-  <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
-    ${esc(label)}
-  </td>
-  <td style="padding:7px 12px;font-weight:600;font-size:.88rem">
-    ${esc(String(value ?? '—'))}
-  </td>
-</ > `;
+  <tr>
+    <td style="padding:7px 12px;color:#6b7280;font-size:.88rem;width:40%">
+      ${esc(label)}
+    </td>
+    <td style="padding:7px 12px;font-weight:600;font-size:.88rem">
+      ${esc(String(value ?? '—'))}
+    </td>
+  </tr>
+`;
 
 const infoTable = (rows) => `
-  < table style = "width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:16px 0" >
+  <table style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin:16px 0">
     <tbody>
       ${rows.map(([label, value]) => infoRow(label, value)).join('')}
     </tbody>
-</ > `;
+  </table>
+`;
 
 const btn = (text, url) => `
-  < a href = "${esc(url || process.env.CLIENT_URL || 'http://localhost:5173')}"
-style = "display:inline-block;margin-top:8px;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600" >
-  ${ esc(text) }
-</ > `;
-
+  <a href="${esc(url || process.env.CLIENT_URL || 'http://localhost:5173')}"
+    style="display:inline-block;margin-top:8px;background:#4f46e5;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:600">
+    ${esc(text)}
+  </a>
+`;
 // ─── 1. Generic Email Template ─────────────────────────────────────
 
 exports.template = (title, message) =>
   layout(`
-  < h2 style = "margin:0 0 12px" > ${ esc(title) }</ >
+  <h2 style = "margin:0 0 12px" > ${esc(title)}</>
     <div style="line-height:1.6">${message}</div>
-    ${ btn('Open Portal', process.env.CLIENT_URL) }
+    ${btn('Open Portal', process.env.CLIENT_URL)}
 `);
 
 // ─── 2. Job Announcement Template ─────────────────────────────────
@@ -134,7 +137,7 @@ exports.jobAnnouncementTemplate = ({
   portalUrl,
 }) =>
   layout(`
-  < p > Dear < strong > ${ esc(studentName) }</ >,</p >
+  < p > Dear < strong > ${esc(studentName)}</ >,</p >
 
     <p>
       A new placement drive is open and
@@ -145,20 +148,19 @@ exports.jobAnnouncementTemplate = ({
       🏢 ${esc(companyName)} — ${esc(jobTitle)}
     </h3>
 
-    ${
-  infoTable([
+    ${infoTable([
     ['Job Type', jobType],
     ['Location', location],
     ['Package', packageLPA],
     ['Apply Before', deadline],
   ])
-}
+    }
 
 <p style="color:#4b5563;font-size:.9rem">
   ⏰ Apply before the deadline through the portal.
 </p>
 
-    ${ btn('Apply Now', portalUrl) }
+    ${btn('Apply Now', portalUrl)}
 
 <p style="margin:20px 0 0;color:#6b7280;font-size:.85rem">
   Regards,<br>
@@ -167,36 +169,36 @@ exports.jobAnnouncementTemplate = ({
     </p>
     `);
 
-    // ─── 3. Interview Notification Template ────────────────────────────
+// ─── 3. Interview Notification Template ────────────────────────────
 
-    exports.interviewNotificationTemplate = ({
-      studentName,
-      companyName,
-      jobTitle,
-      roundName,
-      roundNumber,
-      date,
-      time,
-      endTime,
-      mode,
-      meetingPlatform,
-      meetingLink,
-      meetingInstructions,
-      venue,
-      buildingRoom,
-      completeAddress,
-      reportingTime,
-      venueInstructions,
-      whatWillHappen,
-      description,
-      topics,
-      additionalInstructions,
-      portalUrl,
+exports.interviewNotificationTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  roundName,
+  roundNumber,
+  date,
+  time,
+  endTime,
+  mode,
+  meetingPlatform,
+  meetingLink,
+  meetingInstructions,
+  venue,
+  buildingRoom,
+  completeAddress,
+  reportingTime,
+  venueInstructions,
+  whatWillHappen,
+  description,
+  topics,
+  additionalInstructions,
+  portalUrl,
 }) => {
   const isOnline = String(mode).toLowerCase() === 'online';
-    const timeDisplay = endTime ? `${time} – ${endTime}` : time;
+  const timeDisplay = endTime ? `${time} – ${endTime}` : time;
 
-    const modeRows = isOnline
+  const modeRows = isOnline
     ? `
     ${meetingPlatform ? infoRow('Platform', meetingPlatform) : ''}
     <tr>
@@ -217,7 +219,7 @@ exports.jobAnnouncementTemplate = ({
     ${reportingTime ? infoRow('Reporting Time', reportingTime) : ''}
     ${venueInstructions ? infoRow('Venue Instructions', venueInstructions) : ''}`;
 
-    const tips = isOnline
+  const tips = isOnline
     ? `
     <li>Join the meeting <strong>10 minutes before</strong> scheduled time.</li>
     <li>Stable internet connection and working camera/microphone required.</li>
@@ -229,7 +231,7 @@ exports.jobAnnouncementTemplate = ({
     <li>Dress in <strong>formal attire</strong>.</li>
     `;
 
-    const detailBlocks = [
+  const detailBlocks = [
     whatWillHappen && `
     <h3 style="color:#4f46e5;margin:16px 0 6px">💡 What Will Happen in This Round</h3>
     <p style="color:#374151;font-size:.9rem;margin:0 0 10px">${esc(whatWillHappen)}</p>`,
@@ -242,9 +244,9 @@ exports.jobAnnouncementTemplate = ({
     additionalInstructions && `
     <h3 style="color:#4f46e5;margin:12px 0 6px">📝 Additional Instructions</h3>
     <p style="color:#374151;font-size:.9rem;margin:0 0 10px">${esc(additionalInstructions)}</p>`,
-    ].filter(Boolean).join('');
+  ].filter(Boolean).join('');
 
-    return layout(`
+  return layout(`
     <p>Dear <strong>${esc(studentName)}</strong>,</p>
 
     <p>
@@ -290,19 +292,19 @@ exports.jobAnnouncementTemplate = ({
         `);
 };
 
-        // ─── 4. Interview Cancellation Template ────────────────────────────
+// ─── 4. Interview Cancellation Template ────────────────────────────
 
-        exports.interviewCancellationTemplate = ({
-          studentName,
-          companyName,
-          jobTitle,
-          roundName,
-          date,
-          time,
-          reason,
-          portalUrl,
+exports.interviewCancellationTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  roundName,
+  date,
+  time,
+  reason,
+  portalUrl,
 }) =>
-        layout(`
+  layout(`
         <p>Dear <strong>${esc(studentName)}</strong>,</p>
 
         <p>
@@ -311,13 +313,13 @@ exports.jobAnnouncementTemplate = ({
         </p>
 
         ${infoTable([
-          ['Job Role', jobTitle],
-          ['Company', companyName],
-          ['Round', roundName],
-          ['Scheduled Date', date],
-          ['Scheduled Time', time],
-          ['Reason', reason || 'Administrative reasons'],
-        ])}
+    ['Job Role', jobTitle],
+    ['Company', companyName],
+    ['Round', roundName],
+    ['Scheduled Date', date],
+    ['Scheduled Time', time],
+    ['Reason', reason || 'Administrative reasons'],
+  ])}
 
         <p style="color:#374151;font-size:.9rem">
           Your application is still active and will be reviewed further.
@@ -333,16 +335,16 @@ exports.jobAnnouncementTemplate = ({
             </p>
             `);
 
-            // ─── 5. Round Rejection Template ───────────────────────────────────
+// ─── 5. Round Rejection Template ───────────────────────────────────
 
-            exports.roundRejectionTemplate = ({
-              studentName,
-              companyName,
-              jobTitle,
-              roundNumber,
-              portalUrl,
+exports.roundRejectionTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  roundNumber,
+  portalUrl,
 }) =>
-            layout(`
+  layout(`
             <p>Dear <strong>${esc(studentName)}</strong>,</p>
 
             <p>
@@ -372,16 +374,16 @@ exports.jobAnnouncementTemplate = ({
                 </p>
                 `);
 
-                // ─── 5b. Application Rejection Template ───────────────────────────
+// ─── 5b. Application Rejection Template ───────────────────────────
 
-                exports.applicationRejectionTemplate = ({
-                  studentName,
-                  companyName,
-                  jobTitle,
-                  reason,
-                  portalUrl,
+exports.applicationRejectionTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  reason,
+  portalUrl,
 }) =>
-                layout(`
+  layout(`
                 <p>Dear <strong>${esc(studentName)}</strong>,</p>
 
                 <p>
@@ -410,21 +412,21 @@ exports.jobAnnouncementTemplate = ({
                     </p>
                     `);
 
-                    // ─── 6. Final Result Template ──────────────────────────────────────
+// ─── 6. Final Result Template ──────────────────────────────────────
 
-                    exports.finalResultTemplate = ({
-                      studentName,
-                      companyName,
-                      jobTitle,
-                      status,
-                      packageLPA,
-                      remarks,
-                      portalUrl,
+exports.finalResultTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  status,
+  packageLPA,
+  remarks,
+  portalUrl,
 }) => {
   const isSelected = status === 'Selected';
 
-                    const header = isSelected
-                    ? `
+  const header = isSelected
+    ? `
                     <p>🎉 Congratulations <strong>${esc(studentName)}</strong>!</p>
                     <p>
                       You have been
@@ -433,7 +435,7 @@ exports.jobAnnouncementTemplate = ({
                       at <strong>${esc(companyName)}</strong>.
                     </p>
                     `
-                    : `
+    : `
                     <p>Dear <strong>${esc(studentName)}</strong>,</p>
                     <p>
                       Thank you for your effort in the placement process.
@@ -444,33 +446,32 @@ exports.jobAnnouncementTemplate = ({
                     </p>
                     `;
 
-                    const rows = isSelected
-                    ? [
-                    ['Company', companyName],
-                    ['Job Role', jobTitle],
-                    ['Package', packageLPA || 'As per company norms'],
-                    ...(remarks ? [['Remarks', remarks]] : []),
-                    ]
-                    : [
-                    ['Company', companyName],
-                    ['Job Role', jobTitle],
-                    ...(remarks ? [['Remarks', remarks]] : []),
-                    ];
+  const rows = isSelected
+    ? [
+      ['Company', companyName],
+      ['Job Role', jobTitle],
+      ['Package', packageLPA || 'As per company norms'],
+      ...(remarks ? [['Remarks', remarks]] : []),
+    ]
+    : [
+      ['Company', companyName],
+      ['Job Role', jobTitle],
+      ...(remarks ? [['Remarks', remarks]] : []),
+    ];
 
-                    return layout(`
+  return layout(`
                     ${header}
                     ${infoTable(rows)}
 
-                    ${
-                      isSelected
-                        ? `<p style="color:#374151;font-size:.9rem">
+                    ${isSelected
+      ? `<p style="color:#374151;font-size:.9rem">
              The Placement Cell will share further joining details soon.
              Congratulations again!
            </p>`
-                        : `<p style="color:#374151;font-size:.9rem">
+      : `<p style="color:#374151;font-size:.9rem">
              We encourage you to apply for future drives. Best wishes!
            </p>`
-                    }
+    }
 
                     ${btn('Open Placement Portal', portalUrl)}
 
@@ -482,16 +483,16 @@ exports.jobAnnouncementTemplate = ({
                         `);
 };
 
-                        // ─── 7. Company Selection Confirmation Template ────────────────────
+// ─── 7. Company Selection Confirmation Template ────────────────────
 
-                        exports.companySelectionTemplate = ({
-                          studentName,
-                          companyName,
-                          jobTitle,
-                          instructions,
-                          portalUrl,
+exports.companySelectionTemplate = ({
+  studentName,
+  companyName,
+  jobTitle,
+  instructions,
+  portalUrl,
 }) =>
-                        layout(`
+  layout(`
                         <p>🎉 Congratulations, <strong>${esc(studentName)}</strong>!</p>
 
                         <p>
@@ -501,16 +502,15 @@ exports.jobAnnouncementTemplate = ({
                           for the position of <strong>${esc(jobTitle)}</strong>.
                         </p>
 
-                        ${
-                          instructions
-                            ? `<h3 style="color:#4f46e5;margin:16px 0 6px">
+                        ${instructions
+      ? `<h3 style="color:#4f46e5;margin:16px 0 6px">
              📝 Next Steps / Instructions
            </h3>
            <p style="color:#374151;font-size:.9rem">
              ${esc(instructions)}
            </p>`
-                            : ''
-                        }
+      : ''
+    }
 
                         <p style="color:#374151;font-size:.9rem">
                           The Placement Cell will coordinate with you regarding joining
@@ -526,76 +526,119 @@ exports.jobAnnouncementTemplate = ({
                             </p>
                             `);
 
-                            // ─── 8. Send Single Email ──────────────────────────────────────────
+// ─── 8. Send Single Email ──────────────────────────────────────────
 
-                            exports.sendMail = async ({to, subject, text, html}) => {
+exports.sendMail = async ({ to, subject, text, html }) => {
   if (!enabled()) {
-                              console.log('Email disabled – skipping:', to);
+    console.log('Email disabled – skipping:', to);
 
-                            return {
-                              success: false,
-                            to,
-                            error: 'Email service disabled',
+    return {
+      success: false,
+      to,
+      error: 'Email service disabled',
     };
   }
 
-                            try {
+  try {
     const info = await getTransport().sendMail({
-                              from:
-                            process.env.EMAIL_FROM ||
-                            `"Placement Cell" <${process.env.SMTP_USER}>`,
-                              to,
-                              subject,
-                              text,
-                              html,
+      from:
+        process.env.EMAIL_FROM ||
+        `"Placement Cell" <${process.env.SMTP_USER}>`,
+      to,
+      subject,
+      text,
+      html,
     });
 
-                              console.log('Email sent successfully!');
-                              console.log('Message ID:', info.messageId);
-                              console.log('Accepted:', info.accepted);
-                              console.log('Rejected:', info.rejected);
+    console.log('Email sent successfully!');
+    console.log('Message ID:', info.messageId);
+    console.log('Accepted:', info.accepted);
+    console.log('Rejected:', info.rejected);
 
-                              return {
-                                success: true,
-                              to,
-                              messageId: info.messageId,
+    return {
+      success: true,
+      to,
+      messageId: info.messageId,
     };
   } catch (error) {
-                                console.error('Email failed:', to, error.message);
+    console.error('Email failed:', to, error.message);
 
-                              return {
-                                success: false,
-                              to,
-                              error: error.message,
+    return {
+      success: false,
+      to,
+      error: error.message,
     };
   }
 };
 
-                              // ─── 9. Send Emails in Batches ─────────────────────────────────────
+// ─── 9. Send Emails in Batches ─────────────────────────────────────
 
-                              exports.sendMailBatch = async (
-                              messages,
-                              {batchSize = 5, delayMs = 1200} = { }
+exports.sendMailBatch = async (
+  messages,
+  { batchSize = 5, delayMs = 1200 } = {}
 ) => {
   const results = [];
 
-                              if (!Array.isArray(messages) || messages.length === 0) {
+  if (!Array.isArray(messages) || messages.length === 0) {
     return results;
   }
 
-                              for (let i = 0; i < messages.length; i += batchSize) {
+  for (let i = 0; i < messages.length; i += batchSize) {
     const batch = messages.slice(i, i + batchSize);
 
-                              const batchResults = await Promise.all(
+    const batchResults = await Promise.all(
       batch.map((message) => exports.sendMail(message))
-                              );
+    );
 
-                              results.push(...batchResults);
+    results.push(...batchResults);
 
-                              if (i + batchSize < messages.length) {
-                                await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (i + batchSize < messages.length) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 
-                              return results;
+  return results;
 };
+
+
+// ─── 10.Company Activity Alert Email  ─────────────────────────────────────
+
+exports.companyActivityAlertTemplate = ({
+  companyName,
+  alertType,
+  totalJobs,
+  lastJobDate,
+  reminderDate,
+}) =>
+  layout(`
+    <h2 style="margin:0 0 16px">
+      Company Activity Alert
+    </h2>
+
+    <p>
+      <strong>${esc(companyName)}</strong>
+      has not posted any jobs in the target period.
+    </p>
+
+    <p>
+      <strong>Comparison Type:</strong>
+      ${esc(alertType)}
+    </p>
+
+    <p>
+      <strong>Previous Jobs:</strong>
+      ${esc(totalJobs)}
+    </p>
+
+    <p>
+      <strong>Last Job Date:</strong>
+      ${esc(lastJobDate || 'Not available')}
+    </p>
+
+    <p>
+      <strong>Reminder Date:</strong>
+      ${esc(reminderDate)}
+    </p>
+
+    <p>Please contact this company for an update.</p>
+  `);
